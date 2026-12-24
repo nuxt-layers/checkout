@@ -1167,7 +1167,7 @@ State of published target contracts. No provider or Checkout implementation exis
 | `collection` | A published collection-authority grant from Order or Billing |
 | `payments` | Payment Gateway publishes only booking and subscription facets: route discovery, initiate, capture, void, refund, action, return and read-back for Checkout |
 | `payments.information` | No information-only provider hand-off exists in the Payment Gateway design or contract; express address retrieval from a wallet stays unavailable until it does |
-| `quotes` | Pricing has published identifier bindings only |
+| `quotes` | Pricing v1 target binding below; accepted implementation remains required |
 | `eligibility` | Product, Marketplace and Verification functional interfaces; Party representation beyond its bounded facets |
 | `fulfilment` | Logistics functional interface |
 | `proposals`, Basket conversion | Shopping Basket publishes identifier bindings only; the host routes verified outcomes to its conversion record |
@@ -1229,3 +1229,16 @@ Implementation is acceptable only when the following are evidenced against this 
 - Usability walkthroughs with at least five participants covering returning, guest, mobile, assistive-technology and operator recovery use: at least 90% unassisted completion and no serious obstacle.
 - Visual review at widths 320 to 1920 CSS pixels, light, dark and high contrast, long and right-to-left text.
 - The conformance suite passes against both the implementation and the substitute.
+
+
+## Pricing compatibility v1 — additive target binding
+
+The authoritative source is Pricing's root CONTRACT.md (target v1); use only its public types and typed service. This section coordinates the approved owner boundary; it is not a release, implementation or change to legacy public shapes. Reference resolution, scope, purpose, actor, deadline and permission are independently qualified before every call; no browser-supplied authority. No consumer price calculation, storage access, synchronous reverse dependency or speculative fallback. Unknown effect reconciles by the original operation identity and stable key; new keys must not be used to hide uncertainty.
+
+
+The existing QuotePort is retained for source contracts that provide its exact legacy shape. The Pricing-owned CommercialPricingFacetV1 supplies an additional exact-component projection for flat/package/tiered offers which may have no single unit price. The Pricing adapter is owner-bound; do not manufacture a unit price by division, squeeze multiple reservations into the singular hold field, infer tax, or substitute terms. The proposal's qualified lines map sourceLine to lineId, variant/item to offer, exact unit and quantity, verified seller and buyer, channel and qualified delivery/eligibility facts. Partition by seller and qualified currency; issue a firm quote per seller using stable attempt/group identity and preserve original input, digest, quote revision and all reservation IDs. For legacy Quote consumers adapt only where a unique unit price and a single hold or no hold exist and the source has supplied the required values. Otherwise use the following additive server-only exact projection through the canonical Pricing service:
+```ts
+type PricingExactQuote = import('@nuxt-layers/pricing/contracts').CommercialPricingFacetV1.CommercialQuote
+type PricingQuoteBinding = import('@nuxt-layers/pricing/contracts').CommercialPricingFacetV1.Service
+```
+Exact-mode confirmation handles every component and all holds, with nullable unit price for flat or graduated rates; totals and tax must be complete, not estimated. Verify via verifyQuote with original digest and exact selection before irreversible acceptance; map only valid=true and current authoritative quote to ok. Before Order commitment mark all required promotions committing with qualified commitment reference; confirmRedemption only on qualified completion, or releaseReservation only with proven no commitment. If an external commitment outcome is uncertain, preserve reservations and query original owner operation; never release on timeout. Withdrawal/release uses the corresponding Pricing permission, expected revision and original stable operation key; do not withdraw on forged caller request. Capacity reservation, confirmation, terms disclosures and payment remain with their owners. A seller quote cannot create an Order, a Payment or a Subscription. Missing/expired/incomplete/ambiguous facts block confirmation rather than synthesising terms. This additive target projection does not replace the installed legacy QuotePort or create another API route.
