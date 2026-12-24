@@ -8,7 +8,7 @@ Normative.
 
 | Entry | Governs | Verified reference |
 |---|---|---|
-| Checkout conceptual design | Ownership, behaviour, message catalogue and acceptance | [capability-record.md](https://github.com/nuxt-layers/architecture/blob/master/docs/capabilities/checkout/capability-record.md) |
+| Checkout conceptual design | Ownership, behaviour and acceptance | [capability-record.md](https://github.com/nuxt-layers/architecture/blob/master/docs/capabilities/checkout/capability-record.md) |
 | Checkout descriptor | Interfaces and conceptual dependencies | [artefact.json](https://github.com/nuxt-layers/architecture/blob/master/docs/capabilities/checkout/artefact.json) |
 
 ## Governing architecture

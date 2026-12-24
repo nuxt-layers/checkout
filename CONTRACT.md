@@ -59,7 +59,7 @@ interface CheckoutRuntime {
   worker: CheckoutWorker
   contextFor(caller: Caller, input?: ContextInput): Promise<Context>
   initialise(): Promise<Readiness>       // checks migrations, role, providers, settings and time; reconciles durable intents
-  tasks: readonly { name: 'work'|'expiry'|'reconcile'|'retention'|'outbox'; every: string; run(): Promise<void> }[]  // `every` is five-field cron
+  tasks: readonly { name: 'work'|'expiry'|'reconcile'|'retention'|'outbox'; everySeconds: number; run(): Promise<void> }[]  // from checkout.sweep-seconds; safe to overlap
   contributions: CheckoutContributions   // settings, permissions, events, report source, help, messages, error catalogue
   shutdown(deadlineMs?: number): Promise<void>   // stops intake, persists checkpoints, fences claims; default 10000
 }
@@ -148,7 +148,7 @@ Profiles are validated data, never scripts.
 | `audit` | Yes | Audit | Gated acts refuse `checkout.audit-unavailable` |
 | `policy` | Yes | Policy | Acts needing current policy evidence refuse `checkout.policy-unavailable` |
 | `proposals` | For reference-based start | Qualified proposal source that does not consume Checkout | `start` accepts only qualified proposals from trusted sources |
-| `quotes` | For priced profiles | Pricing or a qualified quote authority | Priced profiles unavailable; qualified zero-price proposals still work |
+| `quotes` | For proposals that carry no quote | Pricing or a qualified quote authority | Proposals without their own qualified quotes are refused |
 | `commitments` | For profiles that commit through a port | Order or an equivalent commitment owner | Those profiles unavailable |
 | `collection` | For paid profiles | Order, Billing or agreement owner | Collection refused |
 | `payments` | For payment routes | Payment Gateway | Paid-by-gateway routes unavailable; free and approved credit still work |
@@ -351,6 +351,8 @@ type CommandResult<T> =
   | { status: 'committed'; value: T; receipt: Ref; revision: string; replayed: boolean }
   | { status: 'pending'|'unknown'; operation: Ref; error?: CheckoutError }
   | { status: 'rejected'; error: CheckoutError }
+type Q<T> = Promise<QueryResult<T>>
+type M<T> = Promise<CommandResult<T>>
 interface CheckoutError {
   code: `checkout.${string}`; category: string; retry: 'yes'|'no'|'conditional'|'unknown'
   messageKey: string; field?: string; correlation: string
@@ -373,6 +375,7 @@ interface QualifiedProposal {
   type: string; profile: string; channel: string
   basket?: Ref
   lines: readonly ProposalLine[]
+  quotes?: readonly Quote[]           // only where the source is the qualified quote authority
   buyer?: Ref; recipient?: Ref
   evidence: readonly Ref[]            // offer, eligibility or admission evidence from the source
   validUntil: Instant; digest: string
@@ -457,8 +460,10 @@ Identifiers are UUID Generator text values. Revisions are positive, monotonic in
 | `open`, `prepared` | `awaiting-confirmation` | `prepare` records a complete, confirmable preparation |
 | `awaiting-confirmation` | `confirmed` | `confirm` of the exact revision and digest |
 | `awaiting-confirmation`, `confirmed` | `submitted` | `submit` (atomic confirm and submit from `awaiting-confirmation`) |
-| Any unsubmitted | `open` | A material edit or source change; preparation and confirmation are invalidated |
-| Any unsubmitted | `abandoned` or `expired` | `abandon`, or the earliest deadline |
+| `prepared`, `awaiting-confirmation`, `confirmed` | `open` | A material edit or source change; preparation and confirmation are invalidated |
+| `expired` | `open` | `prepare`, where the source still permits: all facts are refreshed and fresh confirmation is required |
+| Any unsubmitted | `abandoned` | `abandon`; final |
+| `open`, `prepared`, `awaiting-confirmation`, `confirmed` | `expired` | The earliest deadline |
 
 A submitted session is immutable and links to exactly one attempt. Expiry or closing a browser never abandons submitted work. Expiry is inclusive at the earliest quote, hold or policy deadline and is decided by Clock, not browser time.
 
@@ -470,7 +475,7 @@ Seller groups have separate terms, commitments, payment operations, taxes and ou
 
 ### Operations
 
-`CheckoutService` is the whole public service. Every method takes `(c: Context, input)`; commands include `command: Command`. Queries return `Promise<QueryResult<T>>` (**Q**), commands `Promise<CommandResult<T>>` (**M**).
+`CheckoutService` is the whole public service. Every method takes `(c: Context, input)`; commands include `command: Command`. Queries return `Q<T>` and commands `M<T>`.
 
 ```ts
 interface CheckoutService {
@@ -496,7 +501,7 @@ interface CheckoutService {
   getProfiles(c: Context, i: { channel: string; proposalType: string }): Q<readonly ProfileView[]>
   getSettings(c: Context, i: Record<string, never>): Q<SettingsView>
   getHealth(c: Context, i: Record<string, never>): Q<Readiness & { oldestDueSeconds?: number }>
-  exportFacts(c: Context, i: { format: 'json'|'csv'; fields: readonly string[]; from: Instant; to: Instant; command: Command }): M<ExportView>
+  exportFacts(c: Context, i: { format: 'json'|'csv'; fields: readonly ExportField[]; from: Instant; to: Instant; command: Command }): M<ExportView>
   getExport(c: Context, i: { exportId: string; cursor?: string }): Q<ExportView>
   applyRightsDisposition(c: Context, i: { instruction: Ref; action: 'export'|'correct'|'restrict'|'erase'|'hold'|'release-hold'; subject: Ref; correction?: Record<string,string>; command: Command }): M<{ completed: number; partial: number; blocked: number; receipts: readonly Ref[] }>
   readReportSource(c: Context, i: PageRequest & { from: Instant; to: Instant; dimensions: readonly ('channel'|'profile'|'seller'|'status'|'currency')[] }): Q<Page<ReportFact>>
@@ -507,6 +512,38 @@ interface SettingsView { revision: string; status: 'ready'|'incomplete'|'invalid
 interface ExportView { exportId: string; state: 'pending'|'ready'|'failed'; asOf: Instant; scope: Scope; coverage: 'complete'|'partial'|'unknown'; redacted: readonly string[]; content?: string; cursor?: string }
 interface ReportFact { kind: 'session'|'attempt'|'seller-group'; id: string; revision: number; dimensions: Record<string,string>; state: string; startedAt?: Instant; preparedAt?: Instant; submittedAt?: Instant; completedAt?: Instant; corrects?: number; asOf: Instant }
 ```
+
+#### Digests and field names
+
+Every `digest` is the lowercase hexadecimal SHA-256 (`sha256-v1`) of the RFC 8785 canonical JSON of its record without the `digest` field. The source computes a proposal digest; Checkout computes preparation and confirmation digests. A mismatch rejects `checkout.invalid-input` for a proposal and `checkout.terms-changed` for a preparation.
+
+`FieldDescriptor.name`, the keys of `Selections.contact` and provider field names use one vocabulary: `delivery-recipient`, `delivery-address`, `billing-address`, `email`, `phone`, `country`, `address-line`, `postcode`, `city`, `region` and `contact`. A source may require further names prefixed with its owner identifier and a dot.
+
+#### Source results
+
+| Result from a port or policy | Checkout behaviour |
+|---|---|
+| Port `refused` or owner `rejected` | `checkout.source-rejected`, or the more specific code in the error table |
+| Port `unavailable` before dispatch | `checkout.dependency-unavailable`; no effect |
+| Port `unknown`, or no answer after dispatch | `checkout.outcome-unknown`; read back by the same operation key |
+| Policy `denied` | `checkout.route-ineligible` for a route, otherwise `checkout.source-ineligible` |
+| Policy `conditional` | Apply `limits` (`checkout.limit-exceeded`) and `requiredProcedures` (`checkout.procedure-required`) |
+| Policy `unknown` | `checkout.policy-unavailable` |
+| Policy `not-applicable` | Proceed under direct authority |
+
+#### Exports
+
+`fields` selects from the list below; an unknown field rejects `checkout.invalid-input`. One row is produced per line, repeating its attempt and seller-group values. A field the caller may not see is named in `redacted` and left empty. Unknown values are written as `unknown`, never as zero or blank.
+
+```ts
+type ExportField =
+  | 'sessionId'|'attemptId'|'confirmationId'|'attemptState'|'acceptedAt'|'completedAt'|'channel'|'profileId'|'profileRevision'
+  | 'groupId'|'seller'|'disposition'|'paymentStatus'|'currency'|'subtotal'|'discount'|'tax'|'mandatoryFees'|'groupTotal'
+  | 'commitmentReference'|'paymentReference'
+  | 'lineId'|'sourceLine'|'item'|'variant'|'description'|'quantity'|'unit'|'lineTotal'
+```
+
+`content` is UTF-8. CSV has one header row of the selected field names in the requested order. JSON is an array of objects with those names. References are written as `owner:type:id`.
 
 Rules that every operation follows:
 
@@ -580,7 +617,7 @@ Paths are relative to `/api/checkout` and present only when composed with `http:
 | `applyRightsDisposition` | `POST /rights/dispositions` | 200 or 202 |
 | `readReportSource` | `GET /report-source` | 200 |
 
-Path values are not repeated in the body. The request body is the remaining operation input; `GET` inputs are query parameters. `command.key` travels in `Idempotency-Key` and `command.expectedRevision` in `If-Match` as a quoted integer. A successful body is the `QueryResult` or `CommandResult`. A guest proof travels in a `Secure`, `HttpOnly`, same-site cookie, or for a non-browser client in `Checkout-Holder`; never in a URL or log. State-changing cookie requests require CSRF protection.
+Path values are not repeated in the body. The request body is the remaining operation input; `GET` inputs are query parameters, with arrays as repeated parameters. A `holderProof` input is taken from the cookie or header, never the body. `command.key` travels in `Idempotency-Key` and `command.expectedRevision` in `If-Match` as a quoted integer. A successful body is the `QueryResult` or `CommandResult`. A guest proof travels in a `Secure`, `HttpOnly`, same-site cookie, or for a non-browser client in `Checkout-Holder`; never in a URL or log. State-changing cookie requests require CSRF protection.
 
 Failures use RFC 9457 `application/problem+json` with `code`, `correlation`, `retry` and, where known, `outcome`: 400 malformed, 401 missing or invalid proof, 403 denied or 404 where existence must not be disclosed, 409 conflict, 410 expired where safe, 412 stale revision, 422 invalid business input, 429 limit, 503 unavailable before commitment. A 202 never proves that a source operation succeeded.
 
@@ -668,7 +705,7 @@ Times are UTC instants; decimal values are exact decimal strings with explicit c
 
 Requires `checkout.session:read` or `checkout.attempt:read` respectively. Read-only evidence; never start a checkout or repeat a purchase during Subscription enrolment. Match exact confirmation digest and accepted line; an accepted attempt is not automatically an accepted order, payment or provision. Pending or unknown results are reconciled through Checkout's own original attempt.
 
-The adapter projects native records as follows. `termsDigest` is the confirmation digest. A facet confirmation covers one seller; a session with several seller groups returns `unknown`.
+The adapter projects native records as follows. `termsDigest` is the confirmation digest. A facet confirmation covers one seller; for a session with several seller groups, `getSession` returns state `unknown` with `confirmation: null`. A line's `quote` is its group's quote, or the proposal reference where a zero-price proposal has none. `order` is the group's commitment when Order owns it, otherwise `null`; `receipt` is Checkout's evidence receipt for the line's recorded result, otherwise `null`. `validUntil` of a verified result is the context deadline.
 
 | Native | Facet |
 |---|---|
@@ -693,7 +730,7 @@ Exported as `checkoutPermissionDeclarations` for Authorisation, in its `resource
 | `checkout.session:claim` | `claimSession` | No | Signed-in account plus guest proof |
 | `checkout.session:list` | `listSessions` | No | |
 | `checkout.purchase:confirm` | `confirm` | Own session | |
-| `checkout.purchase:submit` | `submit`, `retryGroups` | Own session | |
+| `checkout.purchase:submit` | `submit`, `retryGroups` | Own session or attempt | |
 | `checkout.attempt:read` | `getAttempt` | Own attempt | |
 | `checkout.attempt:action` | `resumeAction` | Own attempt | |
 | `checkout.attempt:cancel` | `requestCancel` | Own attempt | |
@@ -736,7 +773,7 @@ The operator entry is **Capabilities → Checkout** in the host's own navigation
 | `CheckoutJourney` | `sessionId: string`, `returnTarget?: string` | `confirmed({ confirmationId })`, `submitted({ attemptId })`, `abandoned({ sessionId })`, `failed(CheckoutError)` |
 | `CheckoutResult` | `attemptId: string` | `navigate({ reference: Ref })`, `retry({ sessionId })` |
 | `CheckoutOperatorDashboard` | none | `open({ attemptId? })` |
-| `CheckoutAttemptList` | `filter?: object` | `open({ attemptId })` |
+| `CheckoutAttemptList` | `filter?: { state?: AttemptState; seller?: string; channel?: string; source?: string }` | `open({ attemptId })` |
 | `CheckoutAttemptDetail` | `attemptId: string` | `closed()` |
 
 `useCheckout()` returns the HTTP-backed `CheckoutService` methods without the `Context` argument.
@@ -755,7 +792,304 @@ Interaction guarantees:
 
 The package contributes `help/` and `i18n/` with an `en-GB` catalogue. Help context identifiers, prefixed `checkout.`: `start`, `review`, `delivery`, `price`, `confirmation`, `payment`, `challenge`, `result`, `guest-recovery`, `cancellation`, `partial-outcome`, `operator-queue`, `reconcile`, `compensation`, `residual-resolution`, `settings`, `privacy`, `integration`, `express`, `provider-details`.
 
-Message keys are `checkout.<group>.<suffix>` with groups `screen`, `field`, `action`, `state`, `notice` and `help`, plus error keys equal to the error codes. The initial catalogue and wording are those of the approved design (entry *Checkout conceptual design* in [RESOURCES.md](RESOURCES.md)). Parameters are allow-listed and typed; no untrusted text is interpolated. Authoritative terms keep their own text, revision and locale; when the required language is unavailable, confirmation is refused.
+Message keys are `checkout.<group>.<suffix>` with groups `screen`, `field`, `action`, `state`, `notice` and `help`, plus error keys equal to the error codes. Parameters are allow-listed and typed: `{amount}` is formatted money, `{termsReference}` an authorised display label, `{time}` a formatted qualified instant, `{field}` and `{status}` translated labels, `{method}` a localised payment-method label, `{number}` and `{count}` non-negative integers. No untrusted text is interpolated. Every key resolves in `en-GB`; other locales give equivalent wording or use the fallback. Authoritative terms keep their own text, revision and locale; when the required language is unavailable, confirmation is refused.
+
+#### Initial catalogue
+
+**Screens** (`checkout.screen.<suffix>`)
+
+| Suffix | en-GB text |
+|---|---|
+| `start` | Start checkout |
+| `review` | Review your purchase |
+| `delivery` | Delivery and collection |
+| `payment` | Payment |
+| `confirmation` | Confirm purchase |
+| `processing` | Processing your purchase |
+| `result` | Purchase result |
+| `recovery` | Resume checkout |
+| `admin` | Checkout overview |
+| `attempts` | Purchase attempts |
+| `detail` | Attempt details |
+| `settings` | Checkout settings |
+| `history` | Activity history |
+| `exports` | Exports |
+
+**Fields** (`checkout.field.<suffix>`)
+
+| Suffix | en-GB text |
+|---|---|
+| `seller` | Seller |
+| `merchant` | Merchant |
+| `buyer` | Buyer |
+| `payer` | Payer |
+| `recipient` | Recipient |
+| `item` | Item |
+| `variant` | Option |
+| `quantity` | Quantity |
+| `unit` | Unit |
+| `contact` | Contact details |
+| `delivery-address` | Delivery address |
+| `delivery-option` | Delivery option |
+| `collection-option` | Collection option |
+| `subtotal` | Subtotal |
+| `discount` | Discount |
+| `tax` | Tax |
+| `mandatory-fees` | Mandatory fees |
+| `total` | Total payable |
+| `currency` | Currency |
+| `terms` | Terms and conditions |
+| `expiry` | Valid until |
+| `payment-method` | Payment method |
+| `payment-mode` | Payment arrangement |
+| `recurring-obligation` | Recurring payment obligation |
+| `cancellation-conditions` | Cancellation conditions |
+| `acknowledgement` | Acknowledgement |
+| `scope` | Scope |
+| `tenant` | Tenant |
+| `group` | Group |
+| `channel` | Channel |
+| `profile` | Purchase profile |
+| `state` | Status |
+| `source` | Source reference |
+| `revision` | Revision |
+| `created` | Created |
+| `updated` | Updated |
+| `period` | Period |
+| `age` | Age |
+| `observed` | Last verified |
+| `coverage` | Coverage |
+| `denominator` | Denominator |
+| `correlation` | Correlation reference |
+| `operation` | Operation |
+| `reason` | Reason |
+| `outstanding` | Outstanding obligations |
+| `receipt` | Receipt |
+| `dependency` | Dependency |
+| `limit` | Limit |
+| `format` | Format |
+| `fields` | Fields |
+| `sort` | Sort |
+| `search` | Search |
+| `delivery-recipient` | Delivery recipient |
+| `billing-address` | Billing address |
+| `email` | Email address |
+| `phone` | Telephone number |
+| `country` | Country or territory |
+| `address-line` | Address line |
+| `postcode` | Postcode or postal code |
+| `city` | Town or city |
+| `region` | Region |
+| `payment-reference` | Payment method |
+
+**Actions** (`checkout.action.<suffix>`)
+
+| Suffix | en-GB text |
+|---|---|
+| `start` | Start checkout |
+| `resume` | Resume checkout |
+| `claim` | Link checkout to my account |
+| `edit` | Edit details |
+| `prepare` | Refresh purchase details |
+| `back` | Back |
+| `continue` | Continue |
+| `abandon` | Leave checkout |
+| `confirm` | Confirm purchase |
+| `submit-paid` | Order with obligation to pay |
+| `submit-free` | Confirm free purchase |
+| `submit-credit` | Confirm purchase on agreed credit terms |
+| `select-payment` | Choose payment method |
+| `resume-action` | Continue payment or required action |
+| `cancel-request` | Request cancellation |
+| `reconcile` | Check source status |
+| `compensate` | Request compensation |
+| `resolve` | Record residual resolution |
+| `retry-groups` | Retry unsuccessful purchases |
+| `refresh` | Refresh status |
+| `view-source` | View source record |
+| `history` | View history |
+| `settings` | View settings |
+| `export` | Export permitted facts |
+| `download` | Download export |
+| `apply-rights` | Apply authorised rights instruction |
+| `filter` | Apply filters |
+| `clear` | Clear filters |
+| `next` | Next page |
+| `previous` | Previous page |
+| `close` | Close |
+| `confirm-action` | Confirm request |
+| `buy-now` | Buy now |
+| `express-checkout` | Express checkout |
+| `standard-checkout` | Continue with standard checkout |
+| `pay-with-method` | Pay with {method} |
+| `change-delivery` | Change delivery details |
+| `change-payment` | Change payment method |
+| `continue-guest` | Continue as a guest |
+| `enter-address-manually` | Enter address manually |
+| `use-delivery-address` | Use delivery address |
+| `choose-saved-details` | Use saved details |
+| `change-contact` | Change contact details |
+
+**States** (`checkout.state.<suffix>`)
+
+| Suffix | en-GB text |
+|---|---|
+| `open` | Open |
+| `prepared` | Prepared |
+| `awaiting-confirmation` | Awaiting confirmation |
+| `confirmed` | Confirmed |
+| `submitted` | Submitted |
+| `abandoned` | Abandoned |
+| `expired` | Expired |
+| `processing` | Processing |
+| `customer-action-required` | Action required |
+| `approval-pending` | Awaiting approval |
+| `recovery-required` | Recovery required |
+| `completed` | Completed |
+| `partially-completed` | Partially completed |
+| `rejected` | Rejected |
+| `cancelled` | Cancelled |
+| `intended` | Not yet dispatched |
+| `dispatched` | Dispatched |
+| `pending` | Pending |
+| `unknown` | Outcome not yet verified |
+| `succeeded` | Succeeded |
+| `requested` | Requested |
+| `withdrawn` | Withdrawn |
+| `authorised` | Payment authorised |
+| `deferred` | Payment deferred |
+| `captured` | Payment captured |
+| `settled` | Payment settled |
+| `refunded` | Payment refunded |
+| `voided` | Authorisation voided |
+| `declined` | Payment declined |
+| `credit` | Approved credit |
+| `free` | No payment required |
+| `not-applicable` | Not applicable |
+| `missing` | Not available |
+| `stale` | May be out of date |
+| `ready` | Ready |
+| `degraded` | Degraded |
+| `unavailable` | Unavailable |
+| `loading` | Loading |
+| `empty` | No matching records |
+| `denied` | Access denied |
+
+**Notices** (`checkout.notice.<suffix>`)
+
+| Suffix | en-GB text |
+|---|---|
+| `review` | Check the details before confirming. |
+| `obligation` | By placing this order you agree to pay {amount}. |
+| `recurring` | This purchase includes recurring obligations: {termsReference}. |
+| `partial` | Purchases from different sellers may complete separately. |
+| `expiry` | Your current offer expires at {time}. |
+| `changed` | Purchase details have changed. Review and confirm again. |
+| `challenge` | Complete the required action with the payment provider. |
+| `return` | We are checking the outcome with the responsible provider. |
+| `pending` | Your request has been received. Its outcome is not yet confirmed. |
+| `unknown` | Do not make another payment while we verify this purchase. |
+| `cancel` | Cancellation is a request until the responsible owner confirms it. |
+| `compensation` | This request may have financial consequences. Review the details before continuing. |
+| `retry` | Only unsuccessful purchases will be prepared again. |
+| `no-results` | No records match your permitted filters. |
+| `loading` | Loading checkout information. |
+| `unavailable` | Some information is temporarily unavailable. |
+| `stale` | Last verified at {time}. |
+| `success` | Your request has completed. |
+| `error-summary` | Correct the highlighted fields. |
+| `field-required` | Enter {field}. |
+| `field-invalid` | Check {field}. |
+| `field-limit` | {field} exceeds the permitted limit. |
+| `confirmation-required` | Confirm that you have reviewed the purchase. |
+| `focus-review` | Purchase details are ready for review. |
+| `status-changed` | Purchase status: {status}. |
+| `page` | Page {number}. |
+| `results` | {count} matching records. |
+| `export-ready` | Your export is ready. |
+| `no-raw-card` | Enter payment details only with the authorised payment provider. |
+| `express-ready` | Review the details below to complete your purchase |
+| `provider-details` | Use available details from your payment provider |
+| `missing-details` | We need the following details to complete your purchase |
+| `review-changed-total` | Your total has changed. Review it before confirming |
+| `provider-unavailable` | This payment option is unavailable. Choose another eligible method |
+| `guest-available` | You can purchase without creating an account |
+| `saved-details` | Check that your saved details are correct |
+| `delivery-not-required` | No delivery address is required |
+| `leave-safely` | You can leave this page and check the status later |
+| `not-confirmed` | Your purchase has not yet been confirmed |
+
+**Help titles** (`checkout.help.<suffix>`)
+
+| Suffix | en-GB text |
+|---|---|
+| `start` | Starting a purchase |
+| `review` | Reviewing your purchase |
+| `delivery` | Delivery and collection |
+| `price` | Prices and charges |
+| `confirmation` | Confirming your purchase |
+| `payment` | Payment options |
+| `challenge` | Payment verification |
+| `result` | Understanding purchase results |
+| `guest-recovery` | Resuming a guest checkout |
+| `cancellation` | Cancellation requests |
+| `partial-outcome` | Separate seller outcomes |
+| `operator-queue` | Managing checkout exceptions |
+| `reconcile` | Verifying source outcomes |
+| `compensation` | Compensation requests |
+| `residual-resolution` | Outstanding obligations |
+| `settings` | Checkout configuration |
+| `privacy` | Privacy and retention |
+| `integration` | Integrating Checkout |
+| `express` | Express and one-click purchases |
+| `provider-details` | Using payment-provider information |
+
+**Errors** (`checkout.<suffix>`)
+
+| Suffix | en-GB text |
+|---|---|
+| `invalid-input` | Check the information supplied. |
+| `invalid-selection` | Choose an available option. |
+| `limit-exceeded` | The request exceeds the permitted limit. |
+| `authentication-required` | Sign in or verify your checkout access. |
+| `access-denied` | You cannot perform this action. |
+| `scope-invalid` | The selected context is unavailable. |
+| `holder-invalid` | Verify your checkout access again. |
+| `assurance-required` | Verify your identity again before continuing. |
+| `representation-invalid` | Your authority to act for this buyer has not been established. |
+| `not-found` | The requested information is unavailable. |
+| `session-expired` | This checkout has expired. Refresh the purchase details. |
+| `session-closed` | This checkout is closed. |
+| `stale-revision` | The purchase has changed. Refresh and review it. |
+| `idempotency-conflict` | This request conflicts with a previous request. |
+| `invalid-state` | This action is not available at the current stage. |
+| `unsupported-profile` | This type of purchase is unavailable. |
+| `route-ineligible` | Choose an eligible payment or purchase option. |
+| `source-ineligible` | The offer is no longer eligible. |
+| `quote-expired` | The price has expired. Refresh and review it. |
+| `terms-changed` | The terms have changed. Review and confirm again. |
+| `price-inconsistent` | The total cannot be verified. Refresh the purchase. |
+| `hold-unavailable` | The requested availability could not be confirmed. |
+| `disclosure-incomplete` | Required purchase information is unavailable. |
+| `authority-missing` | The required authority has not been established. |
+| `policy-unavailable` | The applicable purchase conditions cannot be verified. |
+| `procedure-required` | Complete the required procedure before continuing. |
+| `procedure-invalid` | The supplied procedure evidence is not valid for this purchase. |
+| `payment-declined` | The payment provider has declined the payment. |
+| `customer-action-required` | Complete the required action to continue. |
+| `source-rejected` | The responsible owner has rejected this request. |
+| `compensation-rejected` | The compensation request was rejected. |
+| `residual-unresolved` | An outstanding obligation still requires resolution. |
+| `dependency-unavailable` | A required service is unavailable. |
+| `dependency-incompatible` | A required service cannot support this operation. |
+| `dependency-failure` | A required service could not complete the request. |
+| `time-unavailable` | The purchase validity cannot currently be verified. |
+| `audit-unavailable` | Required accountability evidence cannot currently be recorded. |
+| `throttled` | Too many requests. Try again when permitted. |
+| `capacity-unavailable` | Checkout is currently busy. Try again when permitted. |
+| `outcome-unknown` | The outcome is not yet verified. Check the existing purchase before retrying. |
+| `recovery-required` | This purchase requires reconciliation. |
+| `internal-error` | Checkout could not complete the request. Use the existing reference to check its status. |
 
 ## 7. Headless surface
 
