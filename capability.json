@@ -1,0 +1,498 @@
+{
+  "schemaVersion": "1",
+  "name": "@nuxt-layers/checkout",
+  "version": "1.0.0-target",
+  "classification": "domain",
+  "status": "target-contract",
+  "provides": [
+    {
+      "capability": "Checkout",
+      "contractVersion": "1",
+      "interfaces": [
+        "purchase-proposal",
+        "purchase-confirmation",
+        "purchase-submission",
+        "attempt-reconciliation",
+        "checkout-result",
+        "checkout-session",
+        "checkout-http",
+        "checkout-errors",
+        "checkout-events",
+        "checkout-settings",
+        "checkout-report-source",
+        "checkout-evidence",
+        "checkout-jobs",
+        "checkout-presentation",
+        "help-resources",
+        "internationalisation-resources"
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "capability": "IamIntegration",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "caller-resolution",
+        "access-decision-port"
+      ],
+      "purpose": "Trusted caller and resource access"
+    },
+    {
+      "capability": "Clock",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "current-time",
+        "temporal-arithmetic",
+        "temporal-validation"
+      ],
+      "purpose": "Qualified time and expiry"
+    },
+    {
+      "capability": "UUIDGenerator",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "generate-uuid"
+      ],
+      "purpose": "Owned record identity"
+    },
+    {
+      "capability": "Cryptographic",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "content-digests",
+        "cryptographic-profiles"
+      ],
+      "purpose": "Confirmation digests and holder proofs"
+    },
+    {
+      "capability": "ErrorNormalisation",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "normalise-error"
+      ],
+      "purpose": "Safe public error projection"
+    },
+    {
+      "capability": "Configuration",
+      "contractVersion": "2",
+      "optional": false,
+      "interfaces": [
+        "effective-settings",
+        "setting-declaration"
+      ],
+      "purpose": "Profiles and limits"
+    },
+    {
+      "capability": "Audit",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "evidence-intake"
+      ],
+      "purpose": "Accountable evidence custody"
+    },
+    {
+      "capability": "Policy",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "policy-evaluation"
+      ],
+      "purpose": "Governed purchase evaluation"
+    },
+    {
+      "capability": "Workflow",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "approval-outcome"
+      ],
+      "purpose": "Required where policy establishes a procedure"
+    },
+    {
+      "capability": "Pricing",
+      "contractVersion": null,
+      "optional": true,
+      "interfaces": [
+        "quote",
+        "promotion-redemption"
+      ],
+      "purpose": "Priced purchases",
+      "contractStatus": "unpublished"
+    },
+    {
+      "capability": "Product",
+      "contractVersion": null,
+      "optional": true,
+      "interfaces": [
+        "product-query",
+        "variant-configuration"
+      ],
+      "purpose": "Item qualification",
+      "contractStatus": "unpublished"
+    },
+    {
+      "capability": "Marketplace",
+      "contractVersion": null,
+      "optional": true,
+      "interfaces": [
+        "listing-decision",
+        "seller-participation"
+      ],
+      "purpose": "Seller qualification",
+      "contractStatus": "unpublished"
+    },
+    {
+      "capability": "Order",
+      "contractVersion": null,
+      "optional": true,
+      "interfaces": [
+        "commercial-obligation",
+        "order-acceptance",
+        "order-cancellation"
+      ],
+      "purpose": "Order-backed commitment",
+      "contractStatus": "unpublished"
+    },
+    {
+      "capability": "Inventory",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "stock-reservation"
+      ],
+      "purpose": "Stock-qualified purchases"
+    },
+    {
+      "capability": "Booking",
+      "contractVersion": "1.0.0",
+      "optional": true,
+      "interfaces": [
+        "reservation-hold",
+        "reservation-confirmation"
+      ],
+      "purpose": "Capacity-qualified purchases"
+    },
+    {
+      "capability": "Billing",
+      "contractVersion": null,
+      "optional": true,
+      "interfaces": [
+        "charge-lifecycle"
+      ],
+      "purpose": "Billing-qualified charges",
+      "contractStatus": "unpublished"
+    },
+    {
+      "capability": "Membership",
+      "contractVersion": null,
+      "optional": true,
+      "interfaces": [
+        "membership-enrolment"
+      ],
+      "purpose": "Membership purchases",
+      "contractStatus": "unpublished"
+    },
+    {
+      "capability": "Events",
+      "contractVersion": null,
+      "optional": true,
+      "interfaces": [
+        "event-query"
+      ],
+      "purpose": "Event purchase qualification",
+      "contractStatus": "unpublished"
+    },
+    {
+      "capability": "Course",
+      "contractVersion": null,
+      "optional": true,
+      "interfaces": [
+        "offering-query"
+      ],
+      "purpose": "Course purchase qualification",
+      "contractStatus": "unpublished"
+    },
+    {
+      "capability": "PaymentGateway",
+      "contractVersion": null,
+      "optional": true,
+      "interfaces": [
+        "payment-initiation",
+        "payment-capture",
+        "payment-reconciliation",
+        "payment-refund"
+      ],
+      "purpose": "Payment routes",
+      "contractStatus": "unpublished"
+    },
+    {
+      "capability": "Party",
+      "contractVersion": null,
+      "optional": true,
+      "interfaces": [
+        "party-reference",
+        "representation-evidence"
+      ],
+      "purpose": "Buyer and seller representation",
+      "contractStatus": "unpublished"
+    },
+    {
+      "capability": "Logistics",
+      "contractVersion": null,
+      "optional": true,
+      "interfaces": [
+        "carrier-services"
+      ],
+      "purpose": "Delivery and collection options",
+      "contractStatus": "unpublished"
+    },
+    {
+      "capability": "Privacy",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "disclosure-constraint",
+        "retention-coordination"
+      ],
+      "purpose": "Personal-data obligations"
+    },
+    {
+      "capability": "LegalCompliance",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "qualified-constraint"
+      ],
+      "purpose": "Disclosure and consumer obligations"
+    },
+    {
+      "capability": "Process",
+      "contractVersion": null,
+      "optional": true,
+      "interfaces": [
+        "process-outcome"
+      ],
+      "purpose": "Process-led initiation",
+      "contractStatus": "unpublished"
+    },
+    {
+      "capability": "TemporalGateway",
+      "contractVersion": null,
+      "optional": true,
+      "interfaces": [
+        "execution-port"
+      ],
+      "purpose": "Optional complex durable execution",
+      "contractStatus": "unpublished"
+    },
+    {
+      "capability": "Scheduler",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "schedule-registration",
+        "occurrence-dispatch"
+      ],
+      "purpose": "Unattended maintenance"
+    },
+    {
+      "capability": "MessageQueue",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "message-handoff"
+      ],
+      "purpose": "Durable event custody"
+    },
+    {
+      "capability": "Logging",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "diagnostic-intake"
+      ],
+      "purpose": "Sanitised diagnostics"
+    },
+    {
+      "capability": "Observability",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "signal-intake"
+      ],
+      "purpose": "Operational signals"
+    },
+    {
+      "capability": "Notifications",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "notice-intake"
+      ],
+      "purpose": "Purchase notices"
+    },
+    {
+      "capability": "ThemeManagement",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "effective-theme"
+      ],
+      "purpose": "Theme for enabled screens"
+    },
+    {
+      "capability": "UI",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "component-library"
+      ],
+      "purpose": "Components for enabled screens"
+    }
+  ],
+  "publicExports": [
+    ".",
+    "./contracts",
+    "./adapters",
+    "./migrations",
+    "./testing",
+    "./nuxt",
+    "./presentation",
+    "./capability"
+  ],
+  "ports": [
+    {
+      "port": "database",
+      "optional": false,
+      "purpose": "Scoped application PostgreSQL"
+    },
+    {
+      "port": "iam",
+      "optional": false,
+      "purpose": "Caller and access decisions"
+    },
+    {
+      "port": "clock",
+      "optional": false,
+      "purpose": "Qualified time"
+    },
+    {
+      "port": "uuid",
+      "optional": false,
+      "purpose": "Identifiers"
+    },
+    {
+      "port": "cryptography",
+      "optional": false,
+      "purpose": "Digests and holder proofs"
+    },
+    {
+      "port": "configuration",
+      "optional": false,
+      "purpose": "Effective settings"
+    },
+    {
+      "port": "audit",
+      "optional": false,
+      "purpose": "Accountable evidence"
+    },
+    {
+      "port": "policy",
+      "optional": false,
+      "purpose": "Policy evaluation"
+    },
+    {
+      "port": "proposals",
+      "optional": true,
+      "purpose": "Reference-based proposal source"
+    },
+    {
+      "port": "quotes",
+      "optional": true,
+      "purpose": "Firm quotes"
+    },
+    {
+      "port": "commitments",
+      "optional": true,
+      "purpose": "Commercial commitment"
+    },
+    {
+      "port": "collection",
+      "optional": true,
+      "purpose": "Collection authority"
+    },
+    {
+      "port": "payments",
+      "optional": true,
+      "purpose": "Payment routes and operations"
+    },
+    {
+      "port": "reservations",
+      "optional": true,
+      "purpose": "Capacity holds"
+    },
+    {
+      "port": "eligibility",
+      "optional": true,
+      "purpose": "Eligibility and representation"
+    },
+    {
+      "port": "procedures",
+      "optional": true,
+      "purpose": "Procedure outcomes"
+    },
+    {
+      "port": "constraints",
+      "optional": true,
+      "purpose": "Privacy and legal constraints"
+    },
+    {
+      "port": "fulfilment",
+      "optional": true,
+      "purpose": "Delivery and collection options"
+    },
+    {
+      "port": "events",
+      "optional": true,
+      "purpose": "Event custody"
+    },
+    {
+      "port": "scheduler",
+      "optional": true,
+      "purpose": "Task invocation"
+    },
+    {
+      "port": "execution",
+      "optional": true,
+      "purpose": "Complex durable execution"
+    },
+    {
+      "port": "diagnostics",
+      "optional": true,
+      "purpose": "Diagnostics"
+    },
+    {
+      "port": "signals",
+      "optional": true,
+      "purpose": "Operational signals"
+    },
+    {
+      "port": "notices",
+      "optional": true,
+      "purpose": "Notice intent"
+    }
+  ],
+  "providesPorts": [],
+  "integration": {
+    "compose": "composeCheckout",
+    "nuxtLayer": "@nuxt-layers/checkout/nuxt",
+    "migrations": "migrateCheckout"
+  }
+}

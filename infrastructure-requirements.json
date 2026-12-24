@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "artefact": "checkout",
+  "requirements": [
+    {
+      "id": "checkout-database",
+      "kind": "database",
+      "port": "database",
+      "contract": "CONTRACT.md",
+      "compatibility": "PostgreSQL 18 with transactions, constraints, a private checkout schema, distinct migration and runtime roles, encrypted backup and tested restore",
+      "optional": false,
+      "failureBehavior": "Refuse composition or affected operations; no in-memory or file fallback"
+    },
+    {
+      "id": "checkout-time-assurance",
+      "kind": "time",
+      "port": "clock",
+      "contract": "CONTRACT.md",
+      "compatibility": "UTC source with qualified synchronisation evidence, supplied through the clock port",
+      "optional": false,
+      "failureBehavior": "Refuse time-sensitive and irreversible work; never invent time or assurance"
+    }
+  ]
+}
