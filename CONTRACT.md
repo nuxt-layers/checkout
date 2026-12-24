@@ -512,7 +512,7 @@ Rules that every operation follows:
 
 - A repeated key with the same canonical input returns the original result with `replayed: true`, after rechecking current access. The same key with different input rejects `checkout.idempotency-conflict`.
 - `start` returns `holderProof` once. A replay does not return it; a caller that lost it starts again with a new key.
-- Each confirmation produces at most one attempt. A second `submit` returns the original attempt, even with another key. 
+- Each confirmation produces at most one attempt. A second `submit` returns the original attempt, even with another key.
 - `start` accepts `qualified` only from an authenticated service caller listed in the profile's `sourceAuthorities`, never from a browser. A `ref` is resolved and verified through `proposals`.
 - Supplied amounts are used as given. Checkout checks arithmetic consistency and rejects `checkout.price-inconsistent`; it computes no price, tax, exchange or delivery rule. Currencies are never added together.
 - The atomic form of `submit` confirms and accepts the submission in one local transaction, only for the exact displayed revision and digest with every required acknowledgement. Express purchase uses it and nothing else; it is not a second path.
