@@ -231,19 +231,20 @@ interface CollectionGrant {
   routes: readonly string[]; validUntil: Instant; restrictions: readonly string[]; revoked: boolean
 }
 interface PaymentPort {
-  routes(c: PortCall, i: { merchant: Ref; payer?: Ref; amount: Money; modes: readonly PaymentMode[] }): Port<readonly Route[]>
+  routes(c: PortCall, i: { merchant: Ref; payer?: Ref; amount: Money; modes: readonly PaymentMode[]; source?: Ref }): Port<readonly Route[]>
   initiate(c: PortCall, i: OwnerCommand & { grant: CollectionGrant; route: string; method?: Ref; procedure?: Ref }): Port<OwnerOutcome>
   capture(c: PortCall, i: OwnerCommand & { payment: Ref }): Port<OwnerOutcome>
-  void(c: PortCall, i: OwnerCommand & { payment: Ref }): Port<OwnerOutcome>
+  void(c: PortCall, i: OwnerCommand & { payment: Ref; reason?: string }): Port<OwnerOutcome>
   refund(c: PortCall, i: OwnerCommand & { payment: Ref; reason: string }): Port<OwnerOutcome>
   beginAction(c: PortCall, i: { payment: Ref; returnTarget: string }): Port<ActionDescriptor>
-  completeReturn(c: PortCall, i: { payment: Ref; returnReference: string }): Port<OwnerOutcome>
+  completeReturn(c: PortCall, i: { payment: Ref; returnReference: string; providerReturn?: ProviderReturn }): Port<OwnerOutcome>
   read(c: PortCall, i: { operationKey: string; payment?: Ref }): Port<OwnerOutcome>
   information?: {                        // optional, per provider route; never moves or holds money
-    begin(c: PortCall, i: { route: string; merchant: Ref; fields: readonly string[]; correlation: string; returnTarget: string }): Port<ActionDescriptor>
-    read(c: PortCall, i: { correlation: string; resultReference: string }): Port<ProviderFacts>
+    begin(c: PortCall, i: { route: string; merchant: Ref; fields: readonly string[]; correlation: string; returnTarget: string; source?: Ref }): Port<ActionDescriptor>
+    read(c: PortCall, i: { correlation: string; resultReference: string; providerReturn?: ProviderReturn }): Port<ProviderFacts>
   }
 }
+interface ProviderReturn { correlation: string; data: Readonly<Record<string, string>> }   // untrusted values from the provider redirect
 interface Route { id: string; kind: 'gateway'|'credit'|'free'; mode: PaymentMode; label: string; express: boolean; information: boolean; method?: Ref; maskedMethod?: string }
 interface ProviderFacts {
   source: Ref; observedAt: Instant; validUntil: Instant; permittedUse: readonly string[]
@@ -378,8 +379,10 @@ interface QualifiedProposal {
   quotes?: readonly Quote[]           // only where the source is the qualified quote authority
   buyer?: Ref; recipient?: Ref
   evidence: readonly Ref[]            // offer, eligibility or admission evidence from the source
+  basketIntent?: BasketIntent         // present where the source is a Shopping Basket preparation
   validUntil: Instant; digest: string
 }
+interface BasketIntent { preparationId: string; correlationId: string; lines: readonly { sourceLine: string; lineId: string; lineVersion: number }[] }
 interface ProposalLine { sourceLine: string; item: Ref; variant?: Ref; quantity: Decimal; unit: string; seller: Ref; description: string; options?: Record<string,string> }
 interface Selections {
   lines?: readonly { lineId: string; quantity?: Decimal; options?: Record<string,string> }[]
@@ -397,7 +400,7 @@ interface Disclosure { id: string; kind: 'seller-identity'|'term'|'cancellation'
 interface Acknowledgement { id: string; required: boolean; kind: 'terms'|'payment-obligation'|'recurring-mandate'|'source'; reference: Ref }
 interface FieldDescriptor { name: string; purpose: string; required: boolean; source: 'customer'|'saved'|'provider'|'owner'; editable: boolean; validUntil?: Instant }
 interface Blocker { code: `checkout.${string}`; field?: string; groupId?: string }
-interface ActionDescriptor { actionId: string; kind: 'redirect'|'widget'|'challenge'|'approval'; handoff: string; expiresAt: Instant }
+interface ActionDescriptor { actionId: string; kind: 'redirect'|'widget'|'challenge'|'approval'; handoff: string; expiresAt: Instant; method?: 'GET'|'POST'; fields?: Readonly<Record<string,string>> }
 
 interface GroupView {
   groupId: string; seller: Ref; merchant?: Ref; currency: string
@@ -483,7 +486,7 @@ interface CheckoutService {
   getSession(c: Context, i: { sessionId: string }): Q<SessionView>
   listSessions(c: Context, i: PageRequest & { state?: SessionState; channel?: string; source?: string; from?: Instant; to?: Instant; sort?: 'created'|'updated' }): Q<Page<SessionView>>
   claimSession(c: Context, i: { sessionId: string; holderProof: string; command: Command }): M<SessionView>
-  updateSession(c: Context, i: { sessionId: string; selections?: Selections; providerInformation?: { begin: { route: string; fields: readonly string[] } } | { complete: { correlation: string; resultReference: string } }; command: Command }): M<{ session: SessionView; handoff?: ActionDescriptor }>
+  updateSession(c: Context, i: { sessionId: string; selections?: Selections; providerInformation?: { begin: { route: string; fields: readonly string[] } } | { complete: { correlation: string; resultReference: string; providerReturn?: ProviderReturn } }; command: Command }): M<{ session: SessionView; handoff?: ActionDescriptor }>
   prepare(c: Context, i: { sessionId: string; command: Command }): M<SessionView>
   abandon(c: Context, i: { sessionId: string; reason: string; command: Command }): M<SessionView>
   confirm(c: Context, i: { sessionId: string; preparationId: string; digest: string; route: string; acknowledgements: readonly string[]; locale: string; command: Command }): M<ConfirmationEvidence>
@@ -491,7 +494,7 @@ interface CheckoutService {
   getAttempt(c: Context, i: { attemptId: string }): Q<AttemptView>
   listAttempts(c: Context, i: PageRequest & { state?: AttemptState; seller?: string; channel?: string; source?: string; from?: Instant; to?: Instant; minimumAgeSeconds?: number; sort?: 'created'|'updated'|'recovery-age' }): Q<Page<AttemptView>>
   getHistory(c: Context, i: PageRequest & { attemptId: string; from?: Instant; to?: Instant }): Q<Page<HistoryEntry>>
-  resumeAction(c: Context, i: { attemptId: string; actionId: string; returnReference?: string; command: Command }): M<{ action?: ActionDescriptor; attempt: AttemptView }>
+  resumeAction(c: Context, i: { attemptId: string; actionId: string; returnReference?: string; providerReturn?: ProviderReturn; command: Command }): M<{ action?: ActionDescriptor; attempt: AttemptView }>
   reconcile(c: Context, i: { attemptId: string; operationId?: string; reason: string; command: Command }): M<{ attemptId: string; queued: readonly string[] }>
   requestCancel(c: Context, i: { attemptId: string; groupIds?: readonly string[]; reason: string; command: Command }): M<AttemptView>
   requestCompensation(c: Context, i: { attemptId: string; groupId: string; operationId: string; action: 'release'|'cancel'|'void'|'refund'; authority: Ref; reason: string; command: Command }): M<AttemptView>
@@ -518,6 +521,10 @@ interface ReportFact { kind: 'session'|'attempt'|'seller-group'; id: string; rev
 Every `digest` is the lowercase hexadecimal SHA-256 (`sha256-v1`) of the RFC 8785 canonical JSON of its record without the `digest` field. The source computes a proposal digest; Checkout computes preparation and confirmation digests. A mismatch rejects `checkout.invalid-input` for a proposal and `checkout.terms-changed` for a preparation.
 
 `FieldDescriptor.name`, the keys of `Selections.contact` and provider field names use one vocabulary: `delivery-recipient`, `delivery-address`, `billing-address`, `email`, `phone`, `country`, `address-line`, `postcode`, `city`, `region` and `contact`. A source may require further names prefixed with its owner identifier and a dot.
+
+#### Operation keys and hand-offs
+
+Every `operationKey` Checkout creates is 1–128 characters of `[A-Za-z0-9._:-]`. The `correlation` of a provider-information hand-off is the `actionId` of the returned `ActionDescriptor`. `handoff` is the provider-approved address; `method` and `fields` accompany it where the provider needs a form post. Hand-off values and `providerReturn` never enter events, logs or exports.
 
 #### Source results
 
@@ -1122,6 +1129,7 @@ The example illustrates the target; no package exists.
 
 | Provider → consumer | Purpose and exchange | Authority | Failure behaviour |
 |---|---|---|---|
+| Shopping Basket → Checkout | Optional conversion lookup | Checkout owns the answer and calls nothing back | Basket keeps the preparation protected |
 | Initiating domain or Basket → Checkout | Qualified proposal (data or verified reference) and source events | Source owns offer, eligibility, admission | Invalid or changed proposal invalidates preparation |
 | Checkout → initiating domains and Basket | Events and `getAttempt`: per-line outcome and references | Checkout owns attempt disposition; consumer owns agreement, admission, entitlement and basket conversion | Consumer treats unknown as unresolved |
 | Pricing → Checkout | Firm quote, promotion hold | Pricing | Priced confirmation blocked |
@@ -1158,23 +1166,77 @@ State of published target contracts. No provider or Checkout implementation exis
 | `reservations` (stock) | Inventory `reserve` (`partial: false`), `getReservation`, `releaseReservation` | Satisfiable |
 | `reservations` (bookings) | Booking `requestHold`, `confirmReservation`, `getReservation`, `cancelReservation` | Satisfiable |
 | `events` | Message Queue source claim and custody receipt | Satisfiable |
+| `payments` | Payment Gateway `listPaymentOptions`, `requestPayment`, `capture`, `void`, `cancel`, `refund`, `beginCustomerAction`, `completeCustomerReturn`, `getPayment` and events | Satisfiable through `paymentGatewayPayments` |
+| `payments.information` | Payment Gateway `beginInformationHandoff`, `completeInformationHandoff`, `getInformationResult` | Satisfiable where the adapter and `payment-gateway.informationHandoffEnabled` support it |
+| `fulfilment` (delivery) | Logistics `checkoutFulfilment(runtime)` from its `/adapters` | Satisfiable; collection and appointment options come from the service owner |
+| Basket conversion lookup | Shopping Basket `CheckoutLookupPort` | Provided by `basketCheckoutLookup` |
 | `diagnostics`, `notices` | Logging `submit`; Notifications `submitNotice` | Satisfiable |
 | Subscription consumption | `subscriptionCheckoutFacet` | Provided |
 
 | Outstanding | Needed from the provider |
 |---|---|
 | `commitments` | Order publishes only read facets: submission of a confirmed purchase, read-back and cancellation request |
-| `collection` | A published collection-authority grant from Order or Billing |
-| `payments` | Payment Gateway publishes only booking and subscription facets: route discovery, initiate, capture, void, refund, action, return and read-back for Checkout |
-| `payments.information` | No information-only provider hand-off exists in the Payment Gateway design or contract; express address retrieval from a wallet stays unavailable until it does |
+| `collection` | A published collection-authority grant from Order or Billing, and its mapping to Payment Gateway's `SourceAuthorityPort` |
 | `quotes` | Pricing v1 target binding below; accepted implementation remains required |
 | `eligibility` | Product, Marketplace and Verification functional interfaces; Party representation beyond its bounded facets |
-| `fulfilment` | Logistics functional interface |
-| `proposals`, Basket conversion | Shopping Basket publishes identifier bindings only; the host routes verified outcomes to its conversion record |
-| `constraints` | Confirm Legal Compliance and Privacy projections for purchase disclosures and retention |
-| Initiating domains | Enrolment, Membership, Course and Events proposal and result mappings |
+| `constraints` | Legal Compliance and Privacy publish facets for other consumers; none yet supplies Checkout's disclosures, acknowledgements and retention rule |
+| Initiating domains | Enrolment, Membership and Course proposal and result mappings. Events is neither a proposal source nor a commitment owner: the owner of a ticket or place offer builds the proposal |
 
 An outstanding item does not change Checkout's port: a substitute satisfies it now, and the provider or an adapter must meet it later without new Checkout behaviour.
+
+### Payment Gateway adapter (target)
+
+```ts
+function paymentGatewayPayments<C>(gateway: import('@nuxt-layers/payment-gateway/server').PaymentGateway<C>, options: {
+  context(call: PortCall): Promise<C>          // host maps the verified caller, including the payer session
+  market?: string
+  expressMethods?: readonly string[]           // method kinds the host qualifies for express purchase
+}): PaymentPort
+function paymentGatewaySourceEvent(event: import('@nuxt-layers/payment-gateway/contracts').PaymentEvent): SourceEvent   // kind 'payment-result'
+```
+
+| Checkout | Payment Gateway |
+|---|---|
+| `routes` | `listPaymentOptions` with the session as `source`. One route per connection, method and capture mode: `automatic` is `immediate`, `manual` is `authorise-capture-later`; `label` is the method kind; `information` is true where categories are listed |
+| `initiate` | `requestPayment` with `authority` the collection grant reference, `idempotencyKey` the `operationKey`, the route's connection, method and capture mode |
+| `capture`, `refund` | `capture`, `refund` with the grant or compensation `authority` and the revision just read |
+| `void` | `void` for a verified authorisation, `cancel` before or during dispatch; `reason` is required |
+| `beginAction`, `completeReturn` | `beginCustomerAction`, `completeCustomerReturn`, in the payer's session. `returnTarget` names a `payment-gateway.returnOrigins` entry. Without `providerReturn`, the adapter reads the payment |
+| `information.begin`, `information.read` | `beginInformationHandoff` with `idempotencyKey` the `correlation`; `completeInformationHandoff` where `providerReturn` is given, then `getInformationResult`. `delivery-recipient` and `delivery-address` map to `shipping-address`, `billing-address` to `billing-address`, `email`, `phone` and `contact` to `contact` |
+| `read` | `getPayment`. Where no payment identity was received the result is `unknown`; Checkout may then repeat the identical `initiate` with the same key, which Gateway answers with the original command |
+
+The host binds Gateway's `SourceAuthorityPort` to the owner of the collection grant. Checkout only passes the reference: it confers no collection authority. The service identity needs `payment-gateway:initiate`, `view`, `capture`, `reverse` and `refund`; action and information operations use the payer's own session. Money converts exactly between decimal and minor units; a scope without tenant and group is refused.
+
+A command maps its result: `accepted` or `pending` to `pending`, `action_required` to `action-required`, `confirmed` to `succeeded`, `rejected` or `cancelled` to `rejected`, `unknown` to `unknown`. A read maps the payment:
+
+| Payment state | Outcome | `paymentStatus` |
+|---|---|---|
+| `requested`, `dispatch_pending` | `pending` | `unknown` |
+| `action_required` | `action-required` | `unknown` |
+| `authorised`; `partially_captured` with an open remainder | `succeeded` | `authorised` |
+| `captured`, `partially_refunded` | `succeeded` | `captured` |
+| `refunded` | `succeeded` | `refunded` |
+| `voided`, `cancelled`, `expired` | `rejected` | `voided` |
+| `declined` | `rejected` | `declined` |
+| `partially_captured` with a closed remainder, `reversed`, `unknown`, open dispute, inconsistent or uncertain | `unknown` | `unknown` |
+
+### Shopping Basket lookup (target)
+
+```ts
+function basketCheckoutLookup(runtime: CheckoutRuntime): import('@nuxt-layers/shopping-basket').CheckoutLookupPort
+```
+
+It reads under Shopping Basket's registered workload identity, only for the preparation named, and never calls Basket. A proposal from a preparation carries `basketIntent`.
+
+| Checkout record | `status` answer |
+|---|---|
+| Session not yet submitted, including an expired one | `attached`: `{ sessionId }`, the session revision and each pinned line mapped to its Checkout line |
+| Attempt with any group pending, action required or unknown | `attached` with `attemptId` |
+| Attempt with every group final | `settled`: `sourceOwner: 'checkout'`, `sourceResultId` the attempt; `completed` is `accepted` with the line quantity, `rejected` and `cancelled` keep their names. `terminalWithoutCommitment` is true only where no commitment reference exists |
+| Session abandoned unsubmitted, or none for the preparation | `confirmed-absent`. Checkout first records the preparation as closed, and a later `start` for it rejects `checkout.source-ineligible` |
+| Anything it cannot establish | `unknown` |
+
+A line removed before submission is reported `rejected` with `terminalWithoutCommitment: true` in the settled receipt.
 
 ## 11. Lifecycle, transactions and recovery
 

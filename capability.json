@@ -117,14 +117,13 @@
     },
     {
       "capability": "Pricing",
-      "contractVersion": null,
+      "contractVersion": "1",
       "optional": true,
       "interfaces": [
         "quote",
         "promotion-redemption"
       ],
-      "purpose": "Priced purchases",
-      "contractStatus": "unpublished"
+      "purpose": "Priced purchases"
     },
     {
       "capability": "Product",
@@ -181,13 +180,12 @@
     },
     {
       "capability": "Billing",
-      "contractVersion": null,
+      "contractVersion": "1",
       "optional": true,
       "interfaces": [
         "charge-lifecycle"
       ],
-      "purpose": "Billing-qualified charges",
-      "contractStatus": "unpublished"
+      "purpose": "Billing-qualified charges"
     },
     {
       "capability": "Membership",
@@ -201,13 +199,12 @@
     },
     {
       "capability": "Events",
-      "contractVersion": null,
+      "contractVersion": "1",
       "optional": true,
       "interfaces": [
         "event-query"
       ],
-      "purpose": "Event purchase qualification",
-      "contractStatus": "unpublished"
+      "purpose": "Event purchase qualification"
     },
     {
       "capability": "Course",
@@ -221,7 +218,7 @@
     },
     {
       "capability": "PaymentGateway",
-      "contractVersion": null,
+      "contractVersion": "1",
       "optional": true,
       "interfaces": [
         "payment-initiation",
@@ -229,8 +226,7 @@
         "payment-reconciliation",
         "payment-refund"
       ],
-      "purpose": "Payment routes",
-      "contractStatus": "unpublished"
+      "purpose": "Payment routes"
     },
     {
       "capability": "Party",
@@ -245,13 +241,12 @@
     },
     {
       "capability": "Logistics",
-      "contractVersion": null,
+      "contractVersion": "1",
       "optional": true,
       "interfaces": [
         "carrier-services"
       ],
-      "purpose": "Delivery and collection options",
-      "contractStatus": "unpublished"
+      "purpose": "Delivery and collection options"
     },
     {
       "capability": "Privacy",
@@ -274,13 +269,12 @@
     },
     {
       "capability": "Process",
-      "contractVersion": null,
+      "contractVersion": "1",
       "optional": true,
       "interfaces": [
         "process-outcome"
       ],
-      "purpose": "Process-led initiation",
-      "contractStatus": "unpublished"
+      "purpose": "Process-led initiation"
     },
     {
       "capability": "TemporalGateway",
