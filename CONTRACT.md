@@ -1230,6 +1230,18 @@ Implementation is acceptable only when the following are evidenced against this 
 - Visual review at widths 320 to 1920 CSS pixels, light, dark and high contrast, long and right-to-left text.
 - The conformance suite passes against both the implementation and the substitute.
 
+## Process outcome consumption (target compatibility 1)
+
+This optional owner-side integration uses only Process's published root target operations, not Process implementation or a new workflow engine. Actual source instance subject, scope, definition version, expected subject and source correlation are bound to the current owner resource. The owner retains all domain decisions; no Process progress, work, approval or receipt commits an order, payment, milestone, or other domain effect. An unknown/stale/contested outcome never qualifies a gate.
+
+```ts
+import type { ProcessOperations, Context, Ref, ProcessRef, StartRequest, InstanceSummary, Outcome, Read, Receipt } from '@nuxt-layers/process'
+export type ProcessConsumer<E> = Pick<ProcessOperations<E>, 'startInstance' | 'getInstance' | 'getOutcome' | 'getReceipt' | 'submitSourceEvidence'>
+```
+
+Compose the optional provider only for selected scope/feature; use exact owner-controlled request facts, published Process definition/version and stable sourceCorrelationKey/commandId. Source service identity and explicit permission, no raw client actor. The provider is authoritative for progression; on pending/unknown reconcile by original receipt or query and do not start another instance. On outcome use getOutcome with the original expected subject reference, require a current qualification, exact resource/definition/revision scope and required disposition; independently re-evaluate the owner's own commitment rules and process invalidation when observed or on re-read. If unavailable, native operation that does not require a selected Process gate remains available; a required gate holds, never falls through. This is a bounded optional target binding, no mandatory reverse dependency or claim of whole-artefact acceptance.
+
+Checkout may invoke generic Process progression and checkpoints only as optional context/evidence for its own confirmation, attempts and recovery. Bind the source subject to the Checkout attempt and current immutable revision. Checkout owns purchase-specific disposition; no Process outcome substitutes for payment, price, eligibility, acceptance, order or fulfilment checks. No Process mandatory dependency for native checkout.
 
 ## Pricing compatibility v1 — additive target binding
 
