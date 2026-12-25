@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-25 - Adopt the published Product contract
+
+- Require Product, compatibility 1, and map item eligibility to its selection validation.
+- Document the target only; nothing is implemented or released.
+
 ## 2026-12-25 - Reconcile newly published provider contracts
 
 - Map Payment Gateway, Logistics delivery options and the Shopping Basket conversion lookup in [CONTRACT.md](CONTRACT.md), with `paymentGatewayPayments`, `paymentGatewaySourceEvent` and `basketCheckoutLookup` as target adapter exports.
