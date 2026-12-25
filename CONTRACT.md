@@ -1178,7 +1178,7 @@ State of published target contracts. No provider or Checkout implementation exis
 | `commitments` | Order publishes only read facets: submission of a confirmed purchase, read-back and cancellation request |
 | `collection` | A published collection-authority grant from Order or Billing, and its mapping to Payment Gateway's `SourceAuthorityPort` |
 | `quotes` | Pricing v1 target binding below; accepted implementation remains required |
-| `eligibility` | Product, Marketplace and Verification functional interfaces; Party representation beyond its bounded facets |
+| `eligibility` | Marketplace and Verification functional interfaces; Party representation beyond its bounded facets. Items use Product `validateSelection` (compatibility 1): `eligible` is `usable`, evidence is `pinned` and `validUntil` is carried over |
 | `constraints` | Legal Compliance and Privacy publish facets for other consumers; none yet supplies Checkout's disclosures, acknowledgements and retention rule |
 | Initiating domains | Enrolment, Membership and Course proposal and result mappings. Events is neither a proposal source nor a commitment owner: the owner of a ticket or place offer builds the proposal |
 

@@ -127,14 +127,13 @@
     },
     {
       "capability": "Product",
-      "contractVersion": null,
+      "contractVersion": "^1",
       "optional": true,
       "interfaces": [
         "product-query",
         "variant-configuration"
       ],
-      "purpose": "Item qualification",
-      "contractStatus": "unpublished"
+      "purpose": "Item qualification"
     },
     {
       "capability": "Marketplace",
