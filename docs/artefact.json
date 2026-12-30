@@ -1,0 +1,866 @@
+{
+  "schemaVersion": 1,
+  "profile": "conceptual",
+  "id": "checkout",
+  "name": "Checkout",
+  "description": "Owns qualified purchase confirmation, submission attempts and recovery, separate from baskets, orders and generic process progression.",
+  "kind": "capability",
+  "subtype": "service",
+  "classification": "domain",
+  "ownership": "domain",
+  "designRecord": "docs/capabilities/checkout/capability-record.md",
+  "provides": [
+    {
+      "id": "purchase-proposal",
+      "type": "service",
+      "description": "purchase proposal within the stated ownership boundary."
+    },
+    {
+      "id": "purchase-confirmation",
+      "type": "service",
+      "description": "purchase confirmation within the stated ownership boundary."
+    },
+    {
+      "id": "purchase-submission",
+      "type": "service",
+      "description": "purchase submission within the stated ownership boundary."
+    },
+    {
+      "id": "attempt-reconciliation",
+      "type": "service",
+      "description": "attempt reconciliation within the stated ownership boundary."
+    },
+    {
+      "id": "checkout-result",
+      "type": "service",
+      "description": "checkout result within the stated ownership boundary."
+    },
+    {
+      "id": "checkout-session",
+      "type": "service",
+      "description": "Holder-scoped session, preparation and claim."
+    },
+    {
+      "id": "checkout-http",
+      "type": "http-api",
+      "description": "Typed operation HTTP mapping."
+    },
+    {
+      "id": "checkout-errors",
+      "type": "errors",
+      "description": "Source-owned safe failures."
+    },
+    {
+      "id": "checkout-events",
+      "type": "event",
+      "description": "Committed checkout facts and source event intake."
+    },
+    {
+      "id": "checkout-settings",
+      "type": "configuration",
+      "description": "Effective technical settings."
+    },
+    {
+      "id": "checkout-report-source",
+      "type": "data",
+      "description": "Qualified scoped source facts and summaries."
+    },
+    {
+      "id": "checkout-evidence",
+      "type": "query",
+      "description": "Scoped history, export and rights disposition."
+    },
+    {
+      "id": "checkout-jobs",
+      "type": "service",
+      "description": "Fenced durable work, expiry and reconciliation."
+    },
+    {
+      "id": "checkout-presentation",
+      "type": "presentation",
+      "description": "Optional customer and operator components."
+    },
+    {
+      "id": "help-resources",
+      "type": "data",
+      "description": "Contextual help resources."
+    },
+    {
+      "id": "internationalisation-resources",
+      "type": "data",
+      "description": "Owned interface message resources."
+    }
+  ],
+  "requires": [
+    {
+      "id": "clock",
+      "interface": "current-time",
+      "optional": false,
+      "rationale": "All modes",
+      "scope": "All modes"
+    },
+    {
+      "id": "clock",
+      "interface": "temporal-arithmetic",
+      "optional": false,
+      "rationale": "Deadlines and expiry",
+      "scope": "Deadlines and expiry"
+    },
+    {
+      "id": "clock",
+      "interface": "temporal-validation",
+      "optional": false,
+      "rationale": "Qualified time",
+      "scope": "Qualified time"
+    },
+    {
+      "id": "random-signature",
+      "interface": "generate-uuid",
+      "optional": false,
+      "rationale": "Owned IDs",
+      "scope": "Owned IDs"
+    },
+    {
+      "id": "cryptographic",
+      "interface": "content-digests",
+      "optional": false,
+      "rationale": "Confirmation and idempotency integrity",
+      "scope": "Confirmation and idempotency integrity"
+    },
+    {
+      "id": "cryptographic",
+      "interface": "cryptographic-profiles",
+      "optional": false,
+      "rationale": "Approved proof and digest profiles",
+      "scope": "Approved proof and digest profiles"
+    },
+    {
+      "id": "error-normalisation",
+      "interface": "normalise-error",
+      "optional": false,
+      "rationale": "All modes",
+      "scope": "All modes"
+    },
+    {
+      "id": "iam-integration",
+      "interface": "caller-resolution",
+      "optional": false,
+      "rationale": "Trusted caller",
+      "scope": "Trusted caller"
+    },
+    {
+      "id": "iam-integration",
+      "interface": "access-decision-port",
+      "optional": false,
+      "rationale": "Resource access",
+      "scope": "Resource access"
+    },
+    {
+      "id": "configuration",
+      "interface": "effective-settings",
+      "optional": false,
+      "rationale": "Live settings",
+      "scope": "Live settings"
+    },
+    {
+      "id": "configuration",
+      "interface": "setting-declaration",
+      "optional": false,
+      "rationale": "Owned setting registration",
+      "scope": "Owned setting registration"
+    },
+    {
+      "id": "audit",
+      "interface": "evidence-intake",
+      "optional": false,
+      "rationale": "Independent accountability",
+      "scope": "Independent accountability"
+    },
+    {
+      "id": "legal-compliance",
+      "interface": "qualified-constraint",
+      "optional": true,
+      "rationale": "Applicable legal constraints",
+      "scope": "Applicable legal constraints",
+      "absenceMode": "Refuse affected acts without required constraint."
+    },
+    {
+      "id": "privacy",
+      "interface": "disclosure-constraint",
+      "optional": true,
+      "rationale": "Applicable disclosure",
+      "scope": "Applicable disclosure",
+      "absenceMode": "Refuse affected disclosure."
+    },
+    {
+      "id": "privacy",
+      "interface": "retention-coordination",
+      "optional": true,
+      "rationale": "Applicable retention and rights",
+      "scope": "Applicable retention and rights",
+      "absenceMode": "Preserve held/unresolved facts; refuse unauthorised disposal."
+    },
+    {
+      "id": "pricing",
+      "interface": "quote",
+      "optional": true,
+      "rationale": "Pricing-qualified purchase",
+      "scope": "Pricing-qualified purchase",
+      "absenceMode": "Only independently qualified complete source quote permits other mode."
+    },
+    {
+      "id": "pricing",
+      "interface": "promotion-redemption",
+      "optional": true,
+      "rationale": "Promotion hold/redemption",
+      "scope": "Promotion hold/redemption",
+      "absenceMode": "Disable affected promotion."
+    },
+    {
+      "id": "product",
+      "interface": "product-query",
+      "optional": true,
+      "rationale": "Product purchase",
+      "scope": "Product purchase",
+      "absenceMode": "Disable affected mode."
+    },
+    {
+      "id": "product",
+      "interface": "variant-configuration",
+      "optional": true,
+      "rationale": "Variant selection",
+      "scope": "Variant selection",
+      "absenceMode": "Disable affected selection."
+    },
+    {
+      "id": "marketplace",
+      "interface": "listing-decision",
+      "optional": true,
+      "rationale": "Marketplace listing",
+      "scope": "Marketplace listing",
+      "absenceMode": "Disable marketplace purchase."
+    },
+    {
+      "id": "marketplace",
+      "interface": "seller-participation",
+      "optional": true,
+      "rationale": "Marketplace seller",
+      "scope": "Marketplace seller",
+      "absenceMode": "Disable affected seller."
+    },
+    {
+      "id": "order",
+      "interface": "commercial-obligation",
+      "optional": true,
+      "rationale": "Retail commitment",
+      "scope": "Retail commitment",
+      "absenceMode": "Only equivalent qualified source authority permits other mode."
+    },
+    {
+      "id": "order",
+      "interface": "order-acceptance",
+      "optional": true,
+      "rationale": "Retail acceptance",
+      "scope": "Retail acceptance",
+      "absenceMode": "Disable retail without equivalent qualified commitment."
+    },
+    {
+      "id": "order",
+      "interface": "order-cancellation",
+      "optional": true,
+      "rationale": "Order cancellation",
+      "scope": "Order cancellation",
+      "absenceMode": "Preserve pending request; no claimed reversal."
+    },
+    {
+      "id": "inventory",
+      "interface": "stock-reservation",
+      "optional": true,
+      "rationale": "Stock-qualified purchase",
+      "scope": "Stock-qualified purchase",
+      "absenceMode": "Disable affected purchase."
+    },
+    {
+      "id": "booking",
+      "interface": "reservation-hold",
+      "optional": true,
+      "rationale": "Capacity-qualified purchase",
+      "scope": "Capacity-qualified purchase",
+      "absenceMode": "Disable affected purchase."
+    },
+    {
+      "id": "booking",
+      "interface": "reservation-confirmation",
+      "optional": true,
+      "rationale": "Booking source commitment",
+      "scope": "Booking source commitment",
+      "absenceMode": "Disable affected purchase."
+    },
+    {
+      "id": "billing",
+      "interface": "charge-lifecycle",
+      "optional": true,
+      "rationale": "Billing-qualified charge",
+      "scope": "Billing-qualified charge",
+      "absenceMode": "Disable charge-dependent mode."
+    },
+    {
+      "id": "membership",
+      "interface": "membership-enrolment",
+      "optional": true,
+      "rationale": "Membership purchase",
+      "scope": "Membership purchase",
+      "absenceMode": "Disable affected mode."
+    },
+    {
+      "id": "events",
+      "interface": "event-query",
+      "optional": true,
+      "rationale": "Event purchase qualification",
+      "scope": "Event purchase qualification",
+      "absenceMode": "Disable affected mode."
+    },
+    {
+      "id": "course",
+      "interface": "offering-query",
+      "optional": true,
+      "rationale": "Course purchase qualification",
+      "scope": "Course purchase qualification",
+      "absenceMode": "Disable affected mode."
+    },
+    {
+      "id": "payment-gateway",
+      "interface": "payment-initiation",
+      "optional": true,
+      "rationale": "Paid rail",
+      "scope": "Paid rail",
+      "absenceMode": "Disable paid rail."
+    },
+    {
+      "id": "payment-gateway",
+      "interface": "payment-capture",
+      "optional": true,
+      "rationale": "Capture-required rail",
+      "scope": "Capture-required rail",
+      "absenceMode": "Disable affected rail."
+    },
+    {
+      "id": "payment-gateway",
+      "interface": "payment-reconciliation",
+      "optional": true,
+      "rationale": "Paid rail recovery",
+      "scope": "Paid rail recovery",
+      "absenceMode": "Hold paid work until verified."
+    },
+    {
+      "id": "payment-gateway",
+      "interface": "payment-refund",
+      "optional": true,
+      "rationale": "Qualified compensation",
+      "scope": "Qualified compensation",
+      "absenceMode": "Retain unresolved obligation."
+    },
+    {
+      "id": "party",
+      "interface": "party-reference",
+      "optional": true,
+      "rationale": "Qualified party",
+      "scope": "Qualified party",
+      "absenceMode": "Refuse required missing facts."
+    },
+    {
+      "id": "party",
+      "interface": "representation-evidence",
+      "optional": true,
+      "rationale": "Organisational buying",
+      "scope": "Organisational buying",
+      "absenceMode": "Refuse unverified representation."
+    },
+    {
+      "id": "workflow",
+      "interface": "approval-outcome",
+      "optional": true,
+      "rationale": "Policy-mandated procedure",
+      "scope": "Policy-mandated procedure",
+      "absenceMode": "Confirmed absence permits direct execution; otherwise refuse."
+    },
+    {
+      "id": "process",
+      "interface": "process-outcome",
+      "optional": true,
+      "rationale": "Selected generic progression",
+      "scope": "Selected generic progression",
+      "absenceMode": "Native purchase lifecycle if generic process not required."
+    },
+    {
+      "id": "scheduler",
+      "interface": "schedule-registration",
+      "optional": true,
+      "rationale": "Unattended maintenance",
+      "scope": "Unattended maintenance",
+      "absenceMode": "Native due work through authorised executor; no unattended promise without execution."
+    },
+    {
+      "id": "scheduler",
+      "interface": "occurrence-dispatch",
+      "optional": true,
+      "rationale": "Unattended dispatch",
+      "scope": "Unattended dispatch",
+      "absenceMode": "Native due work through authorised executor; no unattended promise without execution."
+    },
+    {
+      "id": "message-queue",
+      "interface": "message-handoff",
+      "optional": true,
+      "rationale": "Selected durable transport",
+      "scope": "Selected durable transport",
+      "absenceMode": "Retain outbox; authorised in-process relay where selected."
+    },
+    {
+      "id": "logging",
+      "interface": "diagnostic-intake",
+      "optional": true,
+      "rationale": "Selected diagnostics sink",
+      "scope": "Selected diagnostics sink",
+      "absenceMode": "Bound diagnostics and report degraded state."
+    },
+    {
+      "id": "observability",
+      "interface": "signal-intake",
+      "optional": true,
+      "rationale": "Selected telemetry sink",
+      "scope": "Selected telemetry sink",
+      "absenceMode": "Native safe health remains."
+    },
+    {
+      "id": "notifications",
+      "interface": "notice-intake",
+      "optional": true,
+      "rationale": "Selected notice delivery",
+      "scope": "Selected notice delivery",
+      "absenceMode": "Status remains; required notice outstanding."
+    },
+    {
+      "id": "theme-manager",
+      "interface": "effective-theme",
+      "optional": true,
+      "rationale": "Enabled GUI",
+      "scope": "Enabled GUI",
+      "absenceMode": "Headless only."
+    },
+    {
+      "id": "ui",
+      "interface": "component-library",
+      "optional": true,
+      "rationale": "Enabled GUI",
+      "scope": "Enabled GUI",
+      "absenceMode": "Headless only."
+    },
+    {
+      "id": "policy",
+      "interface": "policy-evaluation",
+      "optional": false,
+      "rationale": "Governed purchase evaluation",
+      "scope": "Governed purchase evaluation"
+    },
+    {
+      "id": "logistics",
+      "interface": "carrier-services",
+      "optional": true,
+      "rationale": "Delivery and collection options",
+      "scope": "Delivery and collection options",
+      "absenceMode": "Disable affected options."
+    },
+    {
+      "id": "temporal-gateway",
+      "interface": "execution-port",
+      "optional": true,
+      "rationale": "Complex durable execution",
+      "scope": "Complex durable execution",
+      "absenceMode": "Use native execution."
+    }
+  ],
+  "relationships": [
+    {
+      "target": "shopping-basket",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "order",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "pricing",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "payment-gateway",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "billing",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "party",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "booking",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "membership",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "shop",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "process",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "audit",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "clock",
+      "type": "interface-consumption",
+      "interface": "current-time",
+      "rationale": "All modes"
+    },
+    {
+      "target": "clock",
+      "type": "interface-consumption",
+      "interface": "temporal-arithmetic",
+      "rationale": "Deadlines and expiry"
+    },
+    {
+      "target": "clock",
+      "type": "interface-consumption",
+      "interface": "temporal-validation",
+      "rationale": "Qualified time"
+    },
+    {
+      "target": "random-signature",
+      "type": "interface-consumption",
+      "interface": "generate-uuid",
+      "rationale": "Owned IDs"
+    },
+    {
+      "target": "cryptographic",
+      "type": "interface-consumption",
+      "interface": "content-digests",
+      "rationale": "Confirmation and idempotency integrity"
+    },
+    {
+      "target": "cryptographic",
+      "type": "interface-consumption",
+      "interface": "cryptographic-profiles",
+      "rationale": "Approved proof and digest profiles"
+    },
+    {
+      "target": "error-normalisation",
+      "type": "interface-consumption",
+      "interface": "normalise-error",
+      "rationale": "All modes"
+    },
+    {
+      "target": "configuration",
+      "type": "interface-consumption",
+      "interface": "effective-settings",
+      "rationale": "Live settings"
+    },
+    {
+      "target": "configuration",
+      "type": "interface-consumption",
+      "interface": "setting-declaration",
+      "rationale": "Owned setting registration"
+    },
+    {
+      "target": "audit",
+      "type": "interface-consumption",
+      "interface": "evidence-intake",
+      "rationale": "Independent accountability"
+    },
+    {
+      "target": "legal-compliance",
+      "type": "interface-consumption",
+      "interface": "qualified-constraint",
+      "rationale": "Applicable legal constraints"
+    },
+    {
+      "target": "privacy",
+      "type": "interface-consumption",
+      "interface": "disclosure-constraint",
+      "rationale": "Applicable disclosure"
+    },
+    {
+      "target": "privacy",
+      "type": "interface-consumption",
+      "interface": "retention-coordination",
+      "rationale": "Applicable retention and rights"
+    },
+    {
+      "target": "pricing",
+      "type": "interface-consumption",
+      "interface": "quote",
+      "rationale": "Pricing-qualified purchase"
+    },
+    {
+      "target": "pricing",
+      "type": "interface-consumption",
+      "interface": "promotion-redemption",
+      "rationale": "Promotion hold/redemption"
+    },
+    {
+      "target": "product",
+      "type": "interface-consumption",
+      "interface": "product-query",
+      "rationale": "Product purchase"
+    },
+    {
+      "target": "product",
+      "type": "interface-consumption",
+      "interface": "variant-configuration",
+      "rationale": "Variant selection"
+    },
+    {
+      "target": "marketplace",
+      "type": "interface-consumption",
+      "interface": "listing-decision",
+      "rationale": "Marketplace listing"
+    },
+    {
+      "target": "marketplace",
+      "type": "interface-consumption",
+      "interface": "seller-participation",
+      "rationale": "Marketplace seller"
+    },
+    {
+      "target": "order",
+      "type": "interface-consumption",
+      "interface": "commercial-obligation",
+      "rationale": "Retail commitment"
+    },
+    {
+      "target": "order",
+      "type": "interface-consumption",
+      "interface": "order-acceptance",
+      "rationale": "Retail acceptance"
+    },
+    {
+      "target": "order",
+      "type": "interface-consumption",
+      "interface": "order-cancellation",
+      "rationale": "Order cancellation"
+    },
+    {
+      "target": "inventory",
+      "type": "interface-consumption",
+      "interface": "stock-reservation",
+      "rationale": "Stock-qualified purchase"
+    },
+    {
+      "target": "booking",
+      "type": "interface-consumption",
+      "interface": "reservation-hold",
+      "rationale": "Capacity-qualified purchase"
+    },
+    {
+      "target": "booking",
+      "type": "interface-consumption",
+      "interface": "reservation-confirmation",
+      "rationale": "Booking source commitment"
+    },
+    {
+      "target": "billing",
+      "type": "interface-consumption",
+      "interface": "charge-lifecycle",
+      "rationale": "Billing-qualified charge"
+    },
+    {
+      "target": "membership",
+      "type": "interface-consumption",
+      "interface": "membership-enrolment",
+      "rationale": "Membership purchase"
+    },
+    {
+      "target": "events",
+      "type": "interface-consumption",
+      "interface": "event-query",
+      "rationale": "Event purchase qualification"
+    },
+    {
+      "target": "course",
+      "type": "interface-consumption",
+      "interface": "offering-query",
+      "rationale": "Course purchase qualification"
+    },
+    {
+      "target": "payment-gateway",
+      "type": "interface-consumption",
+      "interface": "payment-initiation",
+      "rationale": "Paid rail"
+    },
+    {
+      "target": "payment-gateway",
+      "type": "interface-consumption",
+      "interface": "payment-capture",
+      "rationale": "Capture-required rail"
+    },
+    {
+      "target": "payment-gateway",
+      "type": "interface-consumption",
+      "interface": "payment-reconciliation",
+      "rationale": "Paid rail recovery"
+    },
+    {
+      "target": "payment-gateway",
+      "type": "interface-consumption",
+      "interface": "payment-refund",
+      "rationale": "Qualified compensation"
+    },
+    {
+      "target": "party",
+      "type": "interface-consumption",
+      "interface": "party-reference",
+      "rationale": "Qualified party"
+    },
+    {
+      "target": "party",
+      "type": "interface-consumption",
+      "interface": "representation-evidence",
+      "rationale": "Organisational buying"
+    },
+    {
+      "target": "workflow",
+      "type": "interface-consumption",
+      "interface": "approval-outcome",
+      "rationale": "Policy-mandated procedure"
+    },
+    {
+      "target": "process",
+      "type": "interface-consumption",
+      "interface": "process-outcome",
+      "rationale": "Selected generic progression"
+    },
+    {
+      "target": "scheduler",
+      "type": "interface-consumption",
+      "interface": "schedule-registration",
+      "rationale": "Unattended maintenance"
+    },
+    {
+      "target": "scheduler",
+      "type": "interface-consumption",
+      "interface": "occurrence-dispatch",
+      "rationale": "Unattended dispatch"
+    },
+    {
+      "target": "message-queue",
+      "type": "interface-consumption",
+      "interface": "message-handoff",
+      "rationale": "Selected durable transport"
+    },
+    {
+      "target": "logging",
+      "type": "interface-consumption",
+      "interface": "diagnostic-intake",
+      "rationale": "Selected diagnostics sink"
+    },
+    {
+      "target": "observability",
+      "type": "interface-consumption",
+      "interface": "signal-intake",
+      "rationale": "Selected telemetry sink"
+    },
+    {
+      "target": "notifications",
+      "type": "interface-consumption",
+      "interface": "notice-intake",
+      "rationale": "Selected notice delivery"
+    },
+    {
+      "target": "theme-manager",
+      "type": "interface-consumption",
+      "interface": "effective-theme",
+      "rationale": "Enabled GUI"
+    },
+    {
+      "target": "ui",
+      "type": "interface-consumption",
+      "interface": "component-library",
+      "rationale": "Enabled GUI"
+    },
+    {
+      "target": "subscription",
+      "type": "information-exchange",
+      "rationale": "Subscription supplies proposals and agreement results as data and consumes Checkout; no dependency."
+    },
+    {
+      "target": "enrolment",
+      "type": "information-exchange",
+      "rationale": "Enrolment supplies proposals and admission results as data and consumes Checkout; no dependency."
+    },
+    {
+      "target": "iam-integration",
+      "type": "interface-consumption",
+      "interface": "caller-resolution",
+      "rationale": "Trusted caller"
+    },
+    {
+      "target": "iam-integration",
+      "type": "interface-consumption",
+      "interface": "access-decision-port",
+      "rationale": "Resource access"
+    },
+    {
+      "target": "policy",
+      "type": "interface-consumption",
+      "interface": "policy-evaluation",
+      "rationale": "Governed purchase evaluation"
+    },
+    {
+      "target": "logistics",
+      "type": "interface-consumption",
+      "interface": "carrier-services",
+      "rationale": "Delivery and collection options"
+    },
+    {
+      "target": "temporal-gateway",
+      "type": "interface-consumption",
+      "interface": "execution-port",
+      "rationale": "Complex durable execution"
+    }
+  ],
+  "governingDecisions": [
+    "ADR-0001",
+    "ADR-0002",
+    "ADR-0005",
+    "ADR-0008",
+    "ADR-0009",
+    "ADR-0011",
+    "ADR-0012",
+    "ADR-0016",
+    "ADR-0019",
+    "ADR-0020",
+    "ADR-0021",
+    "ADR-0022"
+  ],
+  "unresolvedRelationships": [],
+  "presentation": "optional"
+}
